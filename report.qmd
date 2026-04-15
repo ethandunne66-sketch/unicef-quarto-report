@@ -1,0 +1,198 @@
+---
+title: "Global Inequality in Access to Sanitation"
+format:
+  html:
+    embed-resources: true
+    code-fold: true
+    theme: cosmo
+jupyter: python3
+---
+
+## Introduction
+
+Access to safe sanitation remains highly unequal across the world. In many countries, large shares of the population still rely on unimproved sanitation facilities, which creates serious health and development challenges.
+
+This report explores sanitation inequality using UNICEF data. It begins by identifying the countries with the highest levels of unimproved sanitation, and then examines whether sanitation outcomes are related to child dependency levels.
+
+## Bar Chart
+
+```{python}
+#| echo: true
+
+import polars as pl
+import pandas as pd
+from plotnine import (
+    ggplot, aes, geom_col, coord_flip, labs,
+    geom_point, geom_smooth, geom_line,
+    theme_minimal, theme, element_text
+)
+base_theme = (
+    theme_minimal()
+    + theme(
+        figure_size=(10, 6),
+        plot_title=element_text(size=14, weight="bold"),
+        axis_title=element_text(size=11),
+        axis_text=element_text(size=9)
+    )
+)
+df1 = pl.read_csv("unicef_indicator_1.csv")
+df2 = pl.read_csv("unicef_indicator_2.csv")
+
+top_polars = (
+    df1
+    .sort("obs_value", descending=True)
+    .head(10)
+    .select(["country", "obs_value"])
+)
+
+top = pd.DataFrame(top_polars.to_dicts())
+
+(
+    ggplot(top, aes(x="country", y="obs_value"))
+    + geom_col()
+    + coord_flip()
+    + labs(
+        title="Top 10 Countries with Highest Unimproved Sanitation",
+        x="Country",
+        y="Unimproved sanitation (%)"
+    )
+    + theme_minimal()
+    + theme(
+        figure_size=(11, 6),
+        plot_title=element_text(size=14, weight="bold"),
+        axis_title=element_text(size=11),
+        axis_text=element_text(size=8)
+    )
+)
+```
+
+## Commentary on the Bar Chart
+
+The bar chart shows that the highest levels of unimproved sanitation are concentrated in a relatively small number of countries. One country stands out far above the others, which suggests that sanitation deprivation is especially severe in certain places rather than evenly spread across the globe.
+
+This is important because it shows that global sanitation inequality is highly uneven. Some countries have made far greater progress than others, while a small group continue to face serious infrastructure and public health challenges.
+
+## Scatterplot: Sanitation and Child Dependency
+
+```{python}
+#| echo: true
+
+sanitation = (
+    df1
+    .select(["country", "time_period", "obs_value"])
+    .rename({"obs_value": "sanitation"})
+)
+
+dependency = (
+    df2
+    .select(["country", "time_period", "obs_value"])
+    .rename({"obs_value": "dependency"})
+)
+
+merged_polars = sanitation.join(
+    dependency,
+    on=["country", "time_period"],
+    how="inner"
+)
+
+# KEEP ONLY LATEST YEAR PER COUNTRY
+latest = (
+    merged_polars
+    .sort("time_period", descending=True)
+    .unique(subset=["country"])
+)
+
+merged = pd.DataFrame(latest.to_dicts())
+
+(
+    ggplot(merged, aes(x="dependency", y="sanitation"))
+    + geom_point(alpha=0.5)
+    + geom_smooth(method="lm", se=False)
+    + labs(
+        title="Sanitation vs Child Dependency (Latest Data)",
+        x="Child dependency ratio",
+        y="Unimproved sanitation (%)"
+    )
+    + theme_minimal()
+)
+```
+
+## Commentary on the Scatterplot
+
+The scatterplot explores whether countries with higher child dependency ratios also tend to have worse sanitation outcomes. The regression line indicates a weak but positive relationship, suggesting that higher child dependency ratios are associated with poorer sanitation outcomes, highlighting the impact of demographic pressure on infrastructure.
+
+## Time Series: Global Trend in Sanitation
+
+```{python}
+#| echo: true
+
+time_data = (
+    df1
+    .group_by("time_period")
+    .agg(pl.col("obs_value").mean().alias("avg_sanitation"))
+    .sort("time_period")
+)
+
+time_df = pd.DataFrame(time_data.to_dicts())
+
+from plotnine import geom_line
+
+(
+    ggplot(time_df, aes(x="time_period", y="avg_sanitation"))
+    + geom_line()
+    + labs(
+        title="Global Average Unimproved Sanitation Over Time",
+        x="Year",
+        y="Average unimproved sanitation (%)"
+    )
+    + theme_minimal()
+)
+```
+
+## Commentary on Time Series
+
+The time series illustrates a clear and sustained decline in global levels of unimproved sanitation, indicating significant improvements in access to sanitation infrastructure over time.
+
+This downward trend reflects the impact of international development efforts and investment in basic services. However, the gradual pace of change suggests that progress remains uneven, with certain regions continuing to lag behind.
+
+## World Map: Global Distribution of Sanitation
+
+```{python}
+#| echo: true
+#| warning: false
+
+import plotly.express as px
+
+latest_map = (
+    df1
+    .sort("time_period", descending=True)
+    .unique(subset=["country"])
+)
+
+map_df = pd.DataFrame(latest_map.to_dicts())
+
+fig = px.choropleth(
+    map_df,
+    locations="country",
+    locationmode="country names",
+    color="obs_value",
+    color_continuous_scale="Reds",
+    title="Global Distribution of Unimproved Sanitation (%)"
+)
+
+fig
+```
+
+## Commentary on the Map
+
+The map highlights clear geographical inequalities in unimproved sanitation, with higher concentrations observed in regions such as Sub-Saharan Africa and parts of South Asia.
+
+This reinforces the earlier findings by demonstrating that sanitation inequality is spatially concentrated and closely linked to broader patterns of economic development and infrastructure availability
+
+## Conclusion
+
+Overall, the analysis demonstrates a clear global improvement in access to sanitation over time, as evidenced by the sustained decline in unimproved sanitation levels. However, this progress is uneven, with significant disparities persisting across regions.
+
+The geographical patterns identified in the map, alongside the relationship between dependency ratios and sanitation outcomes, highlight how structural and demographic factors continue to shape access to basic infrastructure.
+
+While global trends are positive, the persistence of these inequalities suggests that further targeted investment and policy intervention are required to ensure more equitable access to sanitation worldwide.
